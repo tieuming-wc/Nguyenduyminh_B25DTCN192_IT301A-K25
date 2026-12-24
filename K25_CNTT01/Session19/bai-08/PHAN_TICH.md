@@ -1,56 +1,54 @@
-# Phân tích lỗi: chọn cách xếp
+# Phân tích lỗi: kiểm tra bảng xếp hạng chuyến
 
-## 1. Chạy tay count_out_of_order
+## 1. Chạy tay mã hiện tại
 
-Chạy trên `[75, 99, 99, 129, 149]` (`len = 5`):
+| Bảng | k | Cặp được so | Kết quả |
+|---|---|---|---|
+| Máy chủ A (`dung`) | 0 | `("05:30", 250, "FT101")` vs `("09:15", 250, "FT103")` | `250 >= 250` đúng -> trả `"Sai ở vị trí 1: FT101 đứng trước FT103"` |
+| Tuyến một chuyến | 0 | `ranking[0]` vs `ranking[1]` | `IndexError: list index out of range` vì chỉ có 1 phần tử |
 
-| k | Cặp | Kết quả so sánh (`>=`) |
-|---|---|---|
-| 0 | `(75, 99)` | `75 >= 99` -> `False` (`count = 0`) |
-| 1 | `(99, 99)` | `99 >= 99` -> `True` (`count = 1`) |
-| 2 | `(99, 129)` | `99 >= 129` -> `False` (`count = 1`) |
-| 3 | `(129, 149)` | `129 >= 149` -> `False` (`count = 1`) |
-| 4 | `(149, ?)` | Lỗi `IndexError: list index out of range` vì `k + 1 = 5` |
+## 2. Lỗi báo sai bảng đúng
 
-Lỗi xảy ra ở `k = 4`.
+- Dòng `if a[1] >= b[1]:` làm bảng đúng của máy chủ A bị báo sai.
+- Quy tắc bị hiểu sai: hai chuyến **cùng giá** (`a[1] == b[1]`) là hợp lệ nếu giờ không muộn hơn (hoặc bằng cả giá và giờ), không phải là vi phạm.
 
-## 2. Lỗi với giá bằng nhau
+## 3. Lỗi IndexError
 
-Nếu chỉ sửa `range(len(prices) - 1)`, `[75, 99, 99, 129, 149]` đếm được **1 cặp lệch** (tại `99 >= 99`) và nhận gợi ý sai là `"Gần xếp xong: Insertion sort"`. Nguyên nhân do dòng `if prices[k] >= prices[k + 1]:` dùng `>=` thay vì `>`.
+- Dòng `a, b = ranking[k], ranking[k + 1]` gây `IndexError` vì vòng `for k in range(len(ranking)):` chạy tới `k = len(ranking) - 1`, làm `k + 1 == len(ranking)` vượt chỉ số cuối.
+- Với máy chủ B, C hàm không báo lỗi Python vì đều có cặp vi phạm ở đầu/giữa (`k = 0` hoặc `k = 1`) nên `return` thoát sớm trước khi `k` chạm cuối bảng.
 
-## 3. Lỗi với list một phần tử
+## 4. Điều kiện còn thiếu
 
-Với `[120]`: `bad = 0`, `len(prices) - 1 = 0`. Vì `choose_algorithm` kiểm tra `if bad == len(prices) - 1:` trước `if bad == 0:`, nên `0 == 0` đúng ngay và trả về `"Xếp ngược: đảo list"`. Cách sửa: đổi thứ tự đưa `if bad == 0:` lên trước `if bad == len(prices) - 1:`.
+- Sau khi chỉ đổi `>=` thành `>`, máy chủ B **không còn** bị phát hiện nữa (`250 > 250` là `False`), trả nhầm `"Đúng thứ tự"`.
+- Điều kiện còn thiếu: khi **cùng giá** (`a[1] == b[1]`), phải kiểm tra thêm tiêu chí phụ là giờ (`a[0] > b[0]`).
 
-## 4. Danh sách lỗi và dữ liệu làm lộ
+## 5. Điều kiện đúng hai cách
 
-Có **3 lỗi**:
+- **Cách 1 (so sánh tuple)**: `if (a[1], a[0]) > (b[1], b[0]):`
+- **Cách 2 (`if` lồng nhau)**:
+  ```python
+  if a[1] > b[1] or (a[1] == b[1] and a[0] > b[0]):
+  ```
+- Chạy tay trên máy chủ B (`a = ("09:15", 250, "FT103")`, `b = ("05:30", 250, "FT101")`, `k = 0`):
+  - Cách 1: `(250, "09:15") > (250, "05:30")` -> `True` -> trả `"Sai ở vị trí 1: FT103 đứng trước FT101"`.
+  - Cách 2: `250 > 250` (`False`) `or` (`250 == 250` và `"09:15" > "05:30"`) (`True`) -> `True` -> trả `"Sai ở vị trí 1: FT103 đứng trước FT101"`.
 
-| Lỗi | Dòng | Dữ liệu làm lộ |
-|---|---|---|
-| Vượt chỉ số cuối (`len(prices)` thay vì `len(prices) - 1`) | `for k in range(len(prices)):` | `[1]` |
-| Đếm nhầm giá bằng nhau | `if prices[k] >= prices[k + 1]:` | `[5, 5]` |
-| Thứ tự xét `bad == len(prices) - 1` trước `bad == 0` | `if bad == len(prices) - 1:` | `[120]` |
+## 6. Lỗi và loại bảng bị ảnh hưởng
 
-## 5. List xếp ngược
+- Lỗi `>=` (thay vì `>`): ảnh hưởng **bảng đúng** có chuyến cùng giá (báo sai oan) và **bảng sai giờ** (bắt nhầm lý do).
+- Lỗi thiếu tiêu chí phụ giờ `a[0] > b[0]`: ảnh hưởng **bảng sai giờ** (bỏ lọt).
+- Lỗi vòng lặp `range(len(ranking))`: ảnh hưởng **bảng đúng** và **bảng một chuyến** (gây `IndexError`; bảng rỗng không lặp nên không lỗi).
 
-List xếp ngược có `n` phần tử (giá giảm nghiêm ngặt) có **`n - 1` cặp lệch**. Chỉ cần đảo list (`O(n)` hoán đổi, không tốn phép so sánh), trong khi Bubble sort với `n = 1.000` tốn `1000 * 999 / 2 = 499.500` phép so sánh.
+## 7. Độ phức tạp, so với xếp lại
 
-## 6. Chi phí đo trước
-
-`count_out_of_order` tốn **`n - 1` phép so sánh** (`O(n)`). So với Insertion sort trên list gần xếp xong cũng chỉ tốn cỡ `n` phép so sánh (hoặc `sorted()` tốn `O(n log n)`), việc đo trước chi phí `O(n)` là rất đáng vì giúp tránh được `O(n^2)` khi list xáo trộn hoặc xếp ngược.
-
-## 7. Một cặp lệch mà vẫn tốn nhiều
-
-List `[10, 20, 30, 40, 50, 5]` (`n = 6`, phần tử nhỏ nhất đứng cuối) có đúng **1 cặp lệch** (`50 > 5`), nhưng Insertion sort vẫn tốn **9 phép so sánh** (4 lần đầu mỗi phần tử 1 phép, phần tử cuối `5` phải so sánh lùi cả 5 phần tử đứng trước).
+- Số phép so sánh cặp nhiều nhất với bảng `n` chuyến: **`n - 1`** phép so sánh -> độ phức tạp thời gian **O(n)**, bộ nhớ phụ **O(1)**.
+- So với cách xếp lại bằng `sorted` rồi so hai list: `sorted` tốn thời gian **O(n log n)** và bộ nhớ phụ **O(n)** để tạo list mới; cách duyệt 1 lượt nhanh hơn và tiết kiệm bộ nhớ hơn.
 
 ## 8. Bộ dữ liệu thử
 
 | Dữ liệu | Kết quả mong đợi | Kết quả sau khi sửa |
 |---|---|---|
-| `[]` | `0 \| Đã xếp: không cần xếp` | `0 \| Đã xếp: không cần xếp` |
-| `[120]` | `0 \| Đã xếp: không cần xếp` | `0 \| Đã xếp: không cần xếp` |
-| `[20, 20]` | `0 \| Đã xếp: không cần xếp` | `0 \| Đã xếp: không cần xếp` |
-| `[20, 10]` | `1 \| Xếp ngược: đảo list` | `1 \| Xếp ngược: đảo list` |
-| `[75, 99, 99, 129, 149]` | `0 \| Đã xếp: không cần xếp` | `0 \| Đã xếp: không cần xếp` |
-| `[259, 99, 389, 149, 459, 129]` | `3 \| Xáo trộn: sorted()` | `3 \| Xáo trộn: sorted()` |
+| `[]` (bảng rỗng) | `Đúng thứ tự` | `Đúng thứ tự` |
+| `[("07:00", 310, "FT102"), ("07:00", 310, "FT112")]` (trùng cả giá và giờ) | `Đúng thứ tự` | `Đúng thứ tự` |
+| `[("05:30", 250, "FT101"), ("06:30", 275, "FT102"), ("06:00", 275, "FT103")]` (sai cuối) | `Sai ở vị trí 2: FT102 đứng trước FT103` | `Sai ở vị trí 2: FT102 đứng trước FT103` |
+| `[("09:15", 250, "FT103"), ("05:30", 250, "FT101"), ("10:00", 275, "FT110")]` (sai đầu) | `Sai ở vị trí 1: FT103 đứng trước FT101` | `Sai ở vị trí 1: FT103 đứng trước FT101` |
